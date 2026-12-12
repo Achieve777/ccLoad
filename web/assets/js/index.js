@@ -170,21 +170,25 @@
       const points = Array.isArray(metrics) ? metrics : [];
       const chunk = Math.max(1, Math.ceil(points.length / SPARK_MAX_POINTS));
       const bucketMs = toNumber(bucketMinutes) * 60 * 1000;
-      const series = { requests: [], errors: [], cost: [], starts: [], ends: [] };
+      const series = { requests: [], errors: [], rate: [], tokens: [], cost: [], starts: [], ends: [] };
       for (let start = 0; start < points.length; start += chunk) {
         const group = points.slice(start, start + chunk);
         let requests = 0;
         let errors = 0;
+        let tokens = 0;
         let cost = 0;
         for (const point of group) {
           if (!point) continue;
           requests += toNumber(point.success) + toNumber(point.error);
           errors += toNumber(point.error);
+          tokens += metricValue(point, 'tokens');
           cost += effectiveCostOf(point);
         }
         const startMs = Date.parse(group[0] && group[0].ts);
         series.requests.push(requests);
         series.errors.push(errors);
+        series.rate.push(requests ? (requests - errors) / requests : null);
+        series.tokens.push(tokens);
         series.cost.push(cost);
         series.starts.push(Number.isFinite(startMs) ? startMs : null);
         series.ends.push(Number.isFinite(startMs) && bucketMs > 0 ? startMs + group.length * bucketMs : null);
@@ -230,7 +234,7 @@
     function renderSparkline(id, values) {
       const svg = document.getElementById(id);
       if (!svg) return;
-      if (!values) {
+      if (!values || !values.some(value => value !== null)) {
         svg.innerHTML = '';
         return;
       }
@@ -238,15 +242,34 @@
         svg.innerHTML = '<path class="overview-spark-line overview-spark-line--flat" d="M0 31H100"/>';
         return;
       }
-      const line = sparkPath(sparkCoords(values));
+      // 无请求的分桶没有成功率，保留空隙，不绘制为零。
+      const coords = sparkCoords(values);
+      if (values.includes(null)) {
+        const segments = [];
+        let segment = [];
+        for (const [i, point] of coords.entries()) {
+          if (values[i] === null) {
+            segment = [];
+            continue;
+          }
+          if (!segment.length) segments.push(segment);
+          segment.push(point);
+        }
+        svg.innerHTML = segments.map(part => part.length === 1
+          ? `<path class="overview-spark-line" d="M${part[0].x} ${part[0].y}h0.1"/>`
+          : `<path class="overview-spark-line" d="${sparkPath(part)}"/>`).join('');
+        return;
+      }
+      const line = sparkPath(coords);
       svg.innerHTML = `<path class="overview-spark-area" d="${line}L100 32L0 32Z"/><path class="overview-spark-line" d="${line}"/>`;
     }
 
     function renderSparklines(series) {
       sparkSeries = series;
       hideSparkTooltip();
-      renderSparkline('overview-requests-spark', series && series.requests);
-      renderSparkline('overview-cost-spark', series && series.cost);
+      for (const metric of ['requests', 'rate', 'tokens', 'cost']) {
+        renderSparkline('overview-' + metric + '-spark', series && series[metric]);
+      }
     }
 
     function hideSparkTooltip() {
@@ -297,7 +320,9 @@
         ? `${formatter.format(new Date(startMs))} – ${formatter.format(new Date(endMs))}`
         : '';
       const value = values[index];
+      if (value === null) return hideSparkTooltip();
       if (metric === 'cost') valueElement.textContent = formatCost(value);
+      else if (metric === 'rate') valueElement.textContent = formatPercent(value);
       else if (failedCount > 0) {
         const failed = overviewText('index.overview.failedCount', `${failedCount}\u00a0失败`, { count: formatNumber(failedCount) });
         const rate = failedCount / value;
@@ -316,6 +341,99 @@
       }
     }
 
+    // 与趋势页使用相同的原始分桶，不对成功率做二次平均。
+    function metricValue(point, metric) {
+      const requests = toNumber(point.success) + toNumber(point.error);
+      switch (metric) {
+        case 'rate': return requests ? toNumber(point.success) / requests : null;
+        case 'cost': return effectiveCostOf(point);
+        case 'tokens': return toNumber(point.input_tokens) + toNumber(point.output_tokens)
+          + toNumber(point.cache_read_tokens) + toNumber(point.cache_creation_tokens);
+        default: return requests;
+      }
+    }
+
+    let metricChart;
+    let metricPoints = [];
+
+    function drawMetricTrend() {
+      if (!metricChart) return;
+      const active = document.querySelector('.overview-kpi[aria-pressed="true"]');
+      const metric = active.dataset.series;
+      const label = active.querySelector('.overview-kpi-label').textContent.trim();
+      document.getElementById('metric-name').textContent = label;
+      const theme = window.getChartTheme();
+      const dates = serviceHealthTimeFormatter();
+      const ticks = new Intl.DateTimeFormat(serviceHealthLocale(), currentRangeHours() > 24
+        ? { month: '2-digit', day: '2-digit' }
+        : { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+      const numbers = new Intl.NumberFormat(serviceHealthLocale(), { notation: 'compact', maximumFractionDigits: 2 });
+      const format = metric === 'rate' ? formatPercent : metric === 'cost' ? formatCost : formatNumber;
+      const values = metricPoints.map(point => metricValue(point, metric));
+      const empty = !values.some(value => value !== null);
+      metricChart.setOption({
+        animation: false,
+        title: {
+          show: empty, left: 'center', top: 'middle', text: t('index.metricEmpty'),
+          textStyle: { fontSize: 13, fontWeight: 'normal', color: theme.mutedText }
+        },
+        grid: { left: 0, right: 24, top: 14, bottom: 4, containLabel: true },
+        tooltip: {
+          trigger: 'axis', confine: true, renderMode: 'richText',
+          backgroundColor: theme.tooltipBg, borderColor: theme.tooltipBorder,
+          textStyle: { color: theme.tooltipText },
+          valueFormatter: value => value == null ? '—' : format(value)
+        },
+        xAxis: {
+          type: 'category', show: !empty, boundaryGap: false,
+          data: metricPoints.map(point => dates.format(new Date(point.ts))),
+          axisLine: { show: false }, axisTick: { show: false },
+          axisLabel: {
+            color: theme.mutedText, hideOverlap: true, margin: 14,
+            formatter: (_, index) => ticks.format(new Date(metricPoints[index].ts))
+          }
+        },
+        yAxis: {
+          type: 'value', show: !empty, max: metric === 'rate' ? 1 : undefined, splitNumber: 4,
+          splitLine: { lineStyle: { color: theme.splitLine } },
+          axisLabel: {
+            color: theme.mutedText,
+            formatter: value => metric === 'rate' ? Math.round(value * 100) + '%'
+              : (metric === 'cost' ? '$' : '') + numbers.format(value)
+          }
+        },
+        series: [{
+          name: label, type: 'line', data: values, showSymbol: values.length < 2 || metric === 'rate',
+          symbolSize: 4, smooth: 0.2, smoothMonotone: 'x', color: '#3478f6',
+          areaStyle: { color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+            { offset: 0, color: 'rgba(52,120,246,.26)' }, { offset: 1, color: 'rgba(52,120,246,.01)' }
+          ]) }
+        }]
+      }, true);
+    }
+
+    function bindMetricTrend() {
+      const plot = document.getElementById('metric-chart');
+      if (!plot || !window.echarts) return;
+      metricChart = echarts.init(plot);
+      const cards = document.querySelectorAll('.overview-kpi[data-series]');
+      for (const card of cards) {
+        card.addEventListener('click', () => {
+          for (const item of cards) item.setAttribute('aria-pressed', String(item === card));
+          drawMetricTrend();
+        });
+      }
+      new ResizeObserver(() => {
+        requestAnimationFrame(() => {
+          if (plot.clientWidth !== metricChart.getWidth() || plot.clientHeight !== metricChart.getHeight()) {
+            metricChart.resize();
+          }
+        });
+      }).observe(plot);
+      window.addEventListener('ccload:themechange', drawMetricTrend);
+      drawMetricTrend();
+    }
+
     function renderOverviewKpis(totals) {
       document.getElementById('overview-requests').textContent = formatNumber(totals.requests);
       document.getElementById('overview-counts').textContent = overviewText(
@@ -325,6 +443,7 @@
       );
       const rateElement = document.getElementById('overview-rate');
       rateElement.textContent = formatPercent(totals.rate);
+      document.getElementById('overview-success').textContent = formatNumber(totals.success) + ' / ' + formatNumber(totals.requests);
       // 成功率、缓存率与其他页面共用 ui.js 的四档分级
       rateElement.dataset.state = window.getSuccessRateLevel(totals.rate) || 'unknown';
       document.getElementById('overview-tokens').textContent = formatNumber(totals.totalTokens);
@@ -797,6 +916,9 @@
         renderServiceHealthUnavailable();
       }
 
+      const points = healthResult.status === 'fulfilled' ? healthResult.value.points : [];
+      metricPoints = Array.isArray(points) ? points.filter(point => point && Number.isFinite(Date.parse(point.ts))) : [];
+      drawMetricTrend();
       renderUpdatedAt();
       if (grid) grid.setAttribute('aria-busy', 'false');
     }
@@ -871,7 +993,7 @@
     }
 
     if (typeof module !== 'undefined' && module.exports) {
-      module.exports = { buildOverviewTotals, buildSparkSeries, buildSummaryUsageRows, buildUsageLogsHref, rankUsageRows, resolveIndexTimeRange };
+      module.exports = { metricValue, buildOverviewTotals, buildSparkSeries, buildSummaryUsageRows, buildUsageLogsHref, rankUsageRows, resolveIndexTimeRange };
     }
 
     // 页面初始化
@@ -895,6 +1017,7 @@
       bindUsageRankMetric();
       bindTokenMix();
       bindSparklines();
+      bindMetricTrend();
 
       // 摘要（含排行）与服务健康检测共用同一日期范围快照。
       loadDashboard();
@@ -902,6 +1025,7 @@
       if (window.i18n && typeof window.i18n.onLocaleChange === 'function') {
         window.i18n.onLocaleChange(() => {
           updateStatsDisplay();
+          drawMetricTrend();
           if (serviceHealthModel) renderServiceHealth(serviceHealthModel);
           if (dashboardUpdatedAt) renderUpdatedAt();
         });

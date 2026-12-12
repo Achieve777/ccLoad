@@ -3154,7 +3154,7 @@ function renderSearchableChannelSelect() {
     inputId: 'testChannelSelect',
     dropdownId: 'testChannelSelectDropdown',
     placeholder: i18nText('modelTest.searchChannel', '搜索渠道...'),
-    minWidth: 250,
+    minWidth: 0,
     initialValue,
     initialLabel,
     getOptions: () => channelsList.map(ch => ({

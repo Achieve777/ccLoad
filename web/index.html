@@ -22,6 +22,7 @@
   <script defer src="/web/assets/js/service-health.js?v=__VERSION__"></script>
   <script defer src="/web/assets/js/channel-provider-icons.js?v=__VERSION__"></script>
   <script defer src="/web/assets/js/index.js?v=__VERSION__"></script>
+  <script defer src="/web/assets/js/echarts.min.js?v=__VERSION__"></script>
 </head>
 <body class="page-index top-layout">
   <div class="app-container">
@@ -40,45 +41,85 @@
           </div>
         </header>
 
-        <!-- 全局指标：迷你趋势取自服务健康同一份分桶数据；Token 卡为构成图例，横条压底与迷你趋势底线对齐 -->
         <section class="overview-kpis mb-4">
-          <div class="glass-card overview-kpi">
-            <div class="overview-kpi-label" data-i18n="index.overview.totalRequests">请求总数</div>
-            <div class="overview-kpi-value-row">
-              <div class="overview-kpi-value" id="overview-requests">0</div>
-              <div class="overview-kpi-sub"><span id="overview-counts"></span><span id="overview-rate-detail"></span></div>
-              <div class="overview-kpi-rate">
-                <span data-i18n="index.overview.successRate">成功率</span>
-                <strong id="overview-rate" data-state="unknown">--</strong>
-              </div>
-            </div>
-            <svg id="overview-requests-spark" class="overview-spark overview-spark--requests" data-metric="requests" viewBox="0 0 100 32" preserveAspectRatio="none" aria-hidden="true"></svg>
-          </div>
-          <div class="glass-card overview-kpi overview-kpi--tokens">
-            <div class="overview-kpi-label" data-i18n="index.overview.totalTokens">Token 用量</div>
-            <div class="overview-kpi-value-row">
-              <div class="overview-kpi-value" id="overview-tokens">0</div>
-              <div class="overview-kpi-sub" id="overview-tokens-detail"></div>
-            </div>
-            <div id="token-mix" class="token-mix">
-              <ul id="token-mix-legend" class="token-mix-legend"></ul>
-              <div id="token-mix-bar" class="token-mix-bar" aria-hidden="true"></div>
-            </div>
-          </div>
-          <div class="glass-card overview-kpi">
-            <div class="overview-kpi-label" data-i18n="index.overview.totalCost">总费用</div>
-            <div class="overview-kpi-value-row">
-              <div class="overview-kpi-value" id="overview-cost">$0</div>
-              <div class="overview-kpi-sub" id="overview-cost-detail"></div>
-            </div>
-            <svg id="overview-cost-spark" class="overview-spark overview-spark--cost" data-metric="cost" viewBox="0 0 100 32" preserveAspectRatio="none" aria-hidden="true"></svg>
-          </div>
+          <button type="button" class="glass-card overview-kpi" data-series="requests" aria-controls="metric-chart" aria-pressed="true">
+            <span class="overview-kpi-label">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12h5l3-9 4 18 3-9h5"/></svg>
+              <span data-i18n="index.overview.totalRequests">请求总数</span>
+            </span>
+            <span class="overview-kpi-value" id="overview-requests">--</span>
+            <span class="overview-kpi-sub"><span id="overview-counts"></span><span id="overview-rate-detail"></span></span>
+            <svg id="overview-requests-spark" class="overview-spark" data-metric="requests" viewBox="0 0 100 32" preserveAspectRatio="none" aria-hidden="true"></svg>
+          </button>
+          <button type="button" class="glass-card overview-kpi" data-series="rate" aria-controls="metric-chart" aria-pressed="false">
+            <span class="overview-kpi-label">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-9-9 9 9 0 0 1 9 9M8 12l3 3 5-6"/></svg>
+              <span data-i18n="index.overview.successRate">成功率</span>
+            </span>
+            <span class="overview-kpi-value" id="overview-rate">--</span>
+            <span class="overview-kpi-sub" id="overview-success"></span>
+            <svg id="overview-rate-spark" class="overview-spark" data-metric="rate" viewBox="0 0 100 32" preserveAspectRatio="none" aria-hidden="true"></svg>
+          </button>
+          <button type="button" class="glass-card overview-kpi" data-series="tokens" aria-controls="metric-chart" aria-pressed="false">
+            <span class="overview-kpi-label">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2l10 6-10 5L2 8z M2 12l10 5 10-5M2 16l10 5 10-5"/></svg>
+              <span data-i18n="index.overview.totalTokens">Token 用量</span>
+            </span>
+            <span class="overview-kpi-value" id="overview-tokens">--</span>
+            <span class="overview-kpi-sub"><span id="overview-tokens-detail"></span></span>
+            <svg id="overview-tokens-spark" class="overview-spark" data-metric="tokens" viewBox="0 0 100 32" preserveAspectRatio="none" aria-hidden="true"></svg>
+          </button>
+          <button type="button" class="glass-card overview-kpi" data-series="cost" aria-controls="metric-chart" aria-pressed="false">
+            <span class="overview-kpi-label">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v20M17 5H9a3.5 3.5 0 0 0 0 7h6a3.5 3.5 0 0 1 0 7H6"/></svg>
+              <span data-i18n="index.overview.totalCost">总费用</span>
+            </span>
+            <span class="overview-kpi-value" id="overview-cost">--</span>
+            <span class="overview-kpi-sub"><span id="overview-cost-detail"></span></span>
+            <svg id="overview-cost-spark" class="overview-spark" data-metric="cost" viewBox="0 0 100 32" preserveAspectRatio="none" aria-hidden="true"></svg>
+          </button>
           <span id="overview-spark-dot" class="overview-spark-dot" aria-hidden="true" hidden></span>
           <div id="overview-spark-tooltip" class="service-health-tooltip" role="tooltip" hidden>
             <div id="overview-spark-tooltip-time" class="service-health-tooltip-time"></div>
             <strong id="overview-spark-tooltip-value" class="overview-spark-tooltip-value"></strong>
           </div>
         </section>
+
+        <div class="overview-insights mb-4">
+          <section class="glass-card overview-card">
+            <h2 class="insight-title"><span id="metric-name"></span> · <span data-i18n="index.metricTrend">变化趋势</span></h2>
+            <div id="metric-chart"></div>
+          </section>
+          <section class="glass-card overview-card service-health-card" aria-labelledby="service-health-title">
+            <h2 id="service-health-title" class="insight-title" data-i18n="index.health.title">服务健康监测</h2>
+            <div class="service-health-plot">
+              <div
+                id="service-health-grid"
+                class="service-health-grid"
+                role="img"
+                aria-busy="true"
+                data-i18n-aria-label="index.health.loading"
+                aria-label="正在加载服务健康数据"
+              ></div>
+              <div id="service-health-tooltip" class="service-health-tooltip" role="tooltip" hidden>
+                <div id="service-health-tooltip-time" class="service-health-tooltip-time"></div>
+                <div id="service-health-tooltip-pending" class="service-health-tooltip-pending" hidden></div>
+                <div id="service-health-tooltip-stats" class="service-health-tooltip-stats">
+                  <span class="service-health-tooltip-success">✓ <strong id="service-health-tooltip-success">0</strong></span>
+                  <span class="service-health-tooltip-error">× <strong id="service-health-tooltip-error">0</strong></span>
+                  <span id="service-health-tooltip-rate-limited" class="service-health-tooltip-rate-limited" hidden></span>
+                  <span id="service-health-tooltip-rate" class="service-health-tooltip-rate">--</span>
+                </div>
+              </div>
+            </div>
+            <p id="service-health-message" class="service-health-message" role="status" hidden></p>
+            <h2 class="insight-title mix-title" data-i18n="index.overview.totalTokens">Token 用量</h2>
+            <div id="token-mix" class="token-mix">
+              <ul id="token-mix-legend" class="token-mix-legend"></ul>
+              <div id="token-mix-bar" class="token-mix-bar" aria-hidden="true"></div>
+            </div>
+          </section>
+        </div>
 
         <!-- 用量分布：每组同时列出请求数/Token/费用，点列名切换排序，行底条随排序指标 -->
         <section class="mb-4" data-i18n-aria-label="index.rank.title" aria-label="用量分布">
@@ -103,35 +144,6 @@
             </div>
           </div>
         </section>
-
-        <!-- 服务健康监测：名称作为格子下方的居中说明 -->
-        <section class="mb-4" aria-labelledby="service-health-title">
-          <div class="glass-card overview-card service-health-card">
-            <div class="service-health-plot">
-              <div
-                id="service-health-grid"
-                class="service-health-grid"
-                role="img"
-                aria-busy="true"
-                data-i18n-aria-label="index.health.loading"
-                aria-label="正在加载服务健康数据"
-              ></div>
-              <div id="service-health-tooltip" class="service-health-tooltip" role="tooltip" hidden>
-                <div id="service-health-tooltip-time" class="service-health-tooltip-time"></div>
-                <div id="service-health-tooltip-pending" class="service-health-tooltip-pending" hidden></div>
-                <div id="service-health-tooltip-stats" class="service-health-tooltip-stats">
-                  <span class="service-health-tooltip-success">✓ <strong id="service-health-tooltip-success">0</strong></span>
-                  <span class="service-health-tooltip-error">× <strong id="service-health-tooltip-error">0</strong></span>
-                  <span id="service-health-tooltip-rate-limited" class="service-health-tooltip-rate-limited" hidden></span>
-                  <span id="service-health-tooltip-rate" class="service-health-tooltip-rate">--</span>
-                </div>
-              </div>
-            </div>
-            <p id="service-health-title" class="service-health-caption" data-i18n="index.health.title">服务健康监测</p>
-            <p id="service-health-message" class="service-health-message" role="status" hidden></p>
-          </div>
-        </section>
-
       </div>
     </main>
   </div>

@@ -65,6 +65,12 @@ window.I18N_LOCALES['en'] = {
   // ============================================================
   // Navigation
   // ============================================================
+  'nav.menu': 'Navigation',
+  'nav.workspace': 'Workspace',
+  'nav.analytics': 'Analytics',
+  'nav.system': 'System',
+  'index.metricTrend': 'Trend',
+  'index.metricEmpty': 'No data',
   'nav.overview': 'Overview',
   'nav.channels': 'Channels',
   'nav.tokens': 'API Tokens',

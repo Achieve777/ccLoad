@@ -3,6 +3,13 @@
   const modes = ['system', 'light', 'dark'];
   const cookieMaxAge = 60 * 60 * 24 * 365;
 
+  // 首次绘制前恢复侧栏宽度，避免图表和表格二次排版。
+  try {
+    if (localStorage.getItem('ccload_nav_compact') === '1') {
+      document.documentElement.classList.add('nav-compact');
+    }
+  } catch { /* storage disabled */ }
+
   function normalizeTheme(value) {
     return modes.includes(value) ? value : null;
   }
@@ -84,7 +91,7 @@
   document.documentElement.dataset.theme = theme;
   document.documentElement.dataset.resolvedTheme = resolvedTheme;
   document.documentElement.style.colorScheme = resolvedTheme;
-  document.documentElement.style.backgroundColor = resolvedTheme === 'dark' ? '#0f172a' : '#fcfbf9';
+  document.documentElement.style.backgroundColor = resolvedTheme === 'dark' ? '#0e131e' : '#f7f9fc';
   document.documentElement.style.color = resolvedTheme === 'dark' ? '#e5e7eb' : '#111827';
 
   const meta = document.querySelector('meta[name="theme-color"]');

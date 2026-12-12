@@ -3,19 +3,8 @@ function setupImportExport() {
   const importInput = document.getElementById('importCsvInput');
 
   if (importBtn && importInput) {
-    importBtn.addEventListener('click', () => {
-      if (window.pauseBackgroundAnimation) window.pauseBackgroundAnimation();
-      importInput.click();
-    });
-
-    importInput.addEventListener('change', (event) => {
-      if (window.resumeBackgroundAnimation) window.resumeBackgroundAnimation();
-      handleImportCSV(event, importBtn);
-    });
-
-    importInput.addEventListener('cancel', () => {
-      if (window.resumeBackgroundAnimation) window.resumeBackgroundAnimation();
-    });
+    importBtn.addEventListener('click', () => importInput.click());
+    importInput.addEventListener('change', event => handleImportCSV(event, importBtn));
   }
 }
 

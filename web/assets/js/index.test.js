@@ -184,6 +184,8 @@ test('overview spark series merges adjacent metric buckets beyond the point budg
   const series = buildSparkSeries(metrics, 15);
 
   assert.equal(series.requests.length, 96);
+  assert.ok(series.rate.every(value => value === 2 / 3));
+  assert.deepEqual(buildSparkSeries([{}], 15).rate, [null]);
   assert.ok(series.requests.every(value => value === 3));
   assert.ok(series.errors.every(value => value === 1));
   // 缺少 effective_cost 的桶按 total_cost 计入
@@ -198,9 +200,9 @@ test('overview spark series merges adjacent metric buckets beyond the point budg
   assert.equal(uneven.requests.length, 49);
   assert.equal(uneven.ends[48] - uneven.starts[48], 15 * 60 * 1000);
 
-  assert.deepEqual(buildSparkSeries(null, 15), { requests: [], errors: [], cost: [], starts: [], ends: [] });
+  assert.deepEqual(buildSparkSeries(null, 15), { requests: [], errors: [], rate: [], tokens: [], cost: [], starts: [], ends: [] });
   assert.deepEqual(buildSparkSeries([{ success: 2, error: 1 }], 15), {
-    requests: [3], errors: [1], cost: [0], starts: [null], ends: [null]
+    requests: [3], errors: [1], rate: [2 / 3], tokens: [0], cost: [0], starts: [null], ends: [null]
   });
 });
 
@@ -311,4 +313,18 @@ test('rolling date presets retain exact durations and calendar presets', () => {
   }
   assert.equal(window.getRangeHours('last_week'), 168);
   assert.equal(window.getRangeHours('last_month'), 720);
+});
+
+test('overview trend uses bucket counts, non-overlapping tokens and actual cost', () => {
+  const { metricValue } = require('./index.js');
+  const point = {
+    success: 9, error: 1, input_tokens: 20, output_tokens: 30,
+    cache_read_tokens: 40, cache_creation_tokens: 10, total_cost: 5, effective_cost: 0
+  };
+  assert.equal(metricValue(point, 'requests'), 10);
+  assert.equal(metricValue(point, 'rate'), 0.9);
+  assert.equal(metricValue({}, 'rate'), null);
+  assert.equal(metricValue(point, 'tokens'), 100);
+  assert.equal(metricValue(point, 'cost'), 0);
+  assert.equal(metricValue({ total_cost: 4 }, 'cost'), 4);
 });

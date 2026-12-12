@@ -36,7 +36,7 @@ function loadTheme(storage, cookies, prefersDark = false) {
     removeProperty() {}
   };
   const document = {
-    documentElement: { dataset: {}, style },
+    documentElement: { dataset: {}, style, classList: new Set() },
     readyState: 'loading',
     querySelector() { return null; },
     addEventListener() {},
@@ -113,4 +113,12 @@ test('cookie preserves the newest theme when local storage is readable but not w
   const reloadedPage = loadTheme(storage, cookies);
   assert.equal(reloadedPage.document.documentElement.dataset.theme, 'dark');
   assert.equal(reloadedPage.document.documentElement.dataset.resolvedTheme, 'dark');
+});
+
+test('sidebar restores the compact preference independently of the theme', () => {
+  const storage = memoryStorage();
+  const cookies = cookieJar();
+  assert.equal(loadTheme(storage, cookies).document.documentElement.classList.has('nav-compact'), false);
+  storage.setItem('ccload_nav_compact', '1');
+  assert.equal(loadTheme(storage, cookies).document.documentElement.classList.has('nav-compact'), true);
 });

@@ -65,6 +65,12 @@ window.I18N_LOCALES['zh-CN'] = {
   // ============================================================
   // 导航
   // ============================================================
+  'nav.menu': '导航菜单',
+  'nav.workspace': '工作台',
+  'nav.analytics': '数据分析',
+  'nav.system': '系统',
+  'index.metricTrend': '变化趋势',
+  'index.metricEmpty': '暂无数据',
   'nav.overview': '概览',
   'nav.channels': '渠道管理',
   'nav.tokens': 'API令牌',

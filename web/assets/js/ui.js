@@ -136,13 +136,13 @@ window.WebAuth = window.WebAuth || {
 })();
 
 // ============================================================
-// 共享UI：顶部导航与背景动画（KISS/DRY）
-// 使用方式：在页面底部引入本文件，并调用 initTopbar('index'|'configs'|'stats'|'trend'|'errors')
+// 共享 UI：侧栏、工具栏和主题
+// 各页面通过 initPageBootstrap 的 topbarKey 指定当前菜单。
 // ============================================================
 (function () {
   const NAVS = [
     { key: 'index', labelKey: 'nav.overview', href: '/web/index.html', icon: iconHome },
-    { key: 'channels', labelKey: 'nav.channels', href: '/web/channels.html', icon: iconSettings },
+    { key: 'channels', labelKey: 'nav.channels', href: '/web/channels.html', icon: iconChannels },
     { key: 'tokens', labelKey: 'nav.tokens', href: '/web/tokens.html', icon: iconKey },
     { key: 'stats', labelKey: 'nav.stats', href: '/web/stats.html', icon: iconBars },
     { key: 'trend', labelKey: 'nav.trend', href: '/web/trend.html', icon: iconTrend },
@@ -172,7 +172,10 @@ window.WebAuth = window.WebAuth || {
   }
 
   function iconHome() {
-    return svg(`<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2H5a2 2 0 00-2-2z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 5a2 2 0 012-2h4a2 2 0 012 2v0a2 2 0 01-2 2H10a2 2 0 01-2-2v0z"/>`);
+    return svg('<path stroke-width="1.8" stroke-linejoin="round" d="M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z"/>');
+  }
+  function iconChannels() {
+    return svg('<path stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M3 4h18v6H3z M3 14h18v6H3z M7 7h1 M7 17h1"/>');
   }
   function iconSettings() {
     return svg(`<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>`);
@@ -705,14 +708,27 @@ window.WebAuth = window.WebAuth || {
     ]);
     const role = window.getWebRole();
     const visibleNavKeys = new Set(window.WebAuth.filterNavigation(NAVS.map((item) => item.key), role));
-    const nav = h('nav', { class: 'topnav' }, [
-      ...NAVS.filter((item) => visibleNavKeys.has(item.key)).map(n => h('a', {
-        class: `topnav-link ${n.key === active ? 'active' : ''}`,
-        href: n.href,
-        'data-nav-key': n.key,
-        ...(n.key === active ? { 'aria-current': 'page' } : {})
-      }, [n.icon(), h('span', { 'data-i18n': n.labelKey }, t(n.labelKey))]))
-    ]);
+    const nav = h('nav', { class: 'topnav', 'aria-label': t('nav.menu'), 'data-i18n-aria-label': 'nav.menu' });
+    const groups = [
+      ['nav.workspace', ['index', 'channels', 'tokens']],
+      ['nav.analytics', ['stats', 'trend', 'logs']],
+      ['nav.system', ['model-test', 'settings']]
+    ];
+    for (const [label, keys] of groups) {
+      const items = NAVS.filter(item => keys.includes(item.key) && visibleNavKeys.has(item.key));
+      if (!items.length) continue;
+      nav.appendChild(h('div', { class: 'nav-group', 'data-i18n': label }, t(label)));
+      for (const item of items) {
+        nav.appendChild(h('a', {
+          class: 'topnav-link' + (item.key === active ? ' active' : ''),
+          href: item.href,
+          title: t(item.labelKey),
+          'data-i18n-title': item.labelKey,
+          'data-nav-key': item.key,
+          ...(item.key === active ? { 'aria-current': 'page' } : {})
+        }, [item.icon(), h('span', { 'data-i18n': item.labelKey }, t(item.labelKey))]));
+      }
+    }
     const loggedIn = isLoggedIn();
 
     // 版本信息组件（点击跳转到GitHub releases页面）
@@ -759,7 +775,22 @@ window.WebAuth = window.WebAuth || {
         onclick: loggedIn ? onLogout : () => location.href = window.getLoginUrl()
       }, t(loggedIn ? 'common.logout' : 'common.login'))
     ].filter(Boolean));
-    bar.appendChild(left); bar.appendChild(nav); bar.appendChild(right);
+    const current = NAVS.find(item => item.key === active);
+    const sidebar = h('aside', { id: 'app-sidebar' }, [left, nav]);
+    const toggle = h('button', {
+      type: 'button', class: 'nav-toggle', 'aria-controls': sidebar.id,
+      'aria-label': t('nav.menu'), 'data-i18n-aria-label': 'nav.menu'
+    }, [svg('<g stroke-width="1.7"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></g>')]);
+    const drawer = h('dialog', { class: 'nav-drawer', 'aria-label': t('nav.menu'), 'data-i18n-aria-label': 'nav.menu' });
+    const close = h('button', {
+      type: 'button', class: 'nav-toggle nav-close', 'aria-label': t('common.close'),
+      'data-i18n-aria-label': 'common.close', onclick: () => drawer.close()
+    }, [svg('<path stroke-width="2" stroke-linecap="round" d="M6 6l12 12M6 18L18 6"/>')]);
+    drawer.appendChild(close);
+    bar.append(toggle, sidebar, drawer);
+    if (current) bar.appendChild(h('span', { class: 'nav-current', 'data-i18n': current.labelKey }, t(current.labelKey)));
+    bar.appendChild(right);
+    bindSidebar(toggle, sidebar, drawer, versionGroup, right);
     return bar;
   }
 
@@ -832,62 +863,51 @@ window.WebAuth = window.WebAuth || {
     location.href = '/web/login.html';
   }
 
-  let bgAnimElement = null;
-
-  function injectBackground() {
-    if (document.querySelector('.bg-anim')) return;
-    bgAnimElement = h('div', { class: 'bg-anim' });
-    document.body.appendChild(bgAnimElement);
-  }
-
-  // 暂停/恢复背景动画（性能优化：减少文件选择器打开时的CPU占用）
-  window.pauseBackgroundAnimation = function () {
-    if (bgAnimElement) {
-      bgAnimElement.style.animationPlayState = 'paused';
+  // 角色刷新会重建导航，先解除旧的媒体查询监听。
+  let unbindSidebar;
+  function bindSidebar(toggle, sidebar, drawer, versionGroup, right) {
+    const mobile = window.matchMedia('(max-width: 900px)');
+    const root = document.documentElement;
+    function sync() {
+      if (mobile.matches && versionGroup.parentNode !== sidebar) sidebar.appendChild(versionGroup);
+      if (!mobile.matches && versionGroup.parentNode !== right) right.prepend(versionGroup);
+      if (!mobile.matches && drawer.open) drawer.close();
+      const expanded = mobile.matches ? drawer.open : !root.classList.contains('nav-compact');
+      toggle.setAttribute('aria-expanded', String(expanded));
     }
-  }
-
-  window.resumeBackgroundAnimation = function () {
-    if (bgAnimElement) {
-      bgAnimElement.style.animationPlayState = 'running';
-    }
+    toggle.addEventListener('click', () => {
+      if (mobile.matches) {
+        drawer.appendChild(sidebar);
+        drawer.showModal();
+      } else {
+        const compact = root.classList.toggle('nav-compact');
+        try { localStorage.setItem('ccload_nav_compact', compact ? '1' : '0'); } catch { /* storage disabled */ }
+        window.dispatchEvent(new Event('resize'));
+      }
+      sync();
+    });
+    drawer.addEventListener('click', event => {
+      if (event.target === drawer) drawer.close();
+    });
+    drawer.addEventListener('close', () => {
+      if (!drawer.open) toggle.after(sidebar);
+      sync();
+    });
+    mobile.addEventListener('change', sync);
+    unbindSidebar = () => {
+      mobile.removeEventListener('change', sync);
+      if (drawer.open) drawer.close();
+    };
+    sync();
   }
 
   window.initTopbar = function initTopbar(activeKey) {
     document.body.classList.toggle('web-role-api-token', window.isAPITokenRole());
-    const app = document.querySelector('.app-container') || document.body;
-    // 隐藏侧边栏与移动按钮
-    const sidebar = document.getElementById('sidebar');
-    if (sidebar) sidebar.style.display = 'none';
-    const mobileBtn = document.getElementById('mobile-menu-btn');
-    if (mobileBtn) mobileBtn.style.display = 'none';
-
-    // 插入顶部条；放在 body 最前，键盘 Tab 先到导航。角色变化后重复调用时原位替换
+    if (unbindSidebar) unbindSidebar();
     const topbar = buildTopbar(activeKey);
     const existing = document.querySelector('body > .topbar');
     if (existing) existing.replaceWith(topbar);
     else document.body.prepend(topbar);
-
-    // 窄屏导航横向滚动时，让当前页可见，并用两侧渐隐提示还有更多项
-    const nav = topbar.querySelector('.topnav');
-    const activeLink = nav && nav.querySelector('.topnav-link.active');
-    if (activeLink && nav.scrollWidth > nav.clientWidth) {
-      const navRect = nav.getBoundingClientRect();
-      const linkRect = activeLink.getBoundingClientRect();
-      nav.scrollLeft += linkRect.left - navRect.left - (navRect.width - linkRect.width) / 2;
-    }
-    if (nav) {
-      const updateNavOverflow = () => {
-        nav.classList.toggle('has-more-start', nav.scrollLeft > 2);
-        nav.classList.toggle('has-more-end', nav.scrollLeft + nav.clientWidth < nav.scrollWidth - 2);
-      };
-      nav.addEventListener('scroll', updateNavOverflow, { passive: true });
-      window.addEventListener('resize', updateNavOverflow);
-      updateNavOverflow();
-    }
-
-    // 背景动效
-    injectBackground();
 
     // 初始化版本显示
     initVersionDisplay();
